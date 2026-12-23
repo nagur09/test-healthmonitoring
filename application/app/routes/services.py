@@ -233,3 +233,144 @@ def get_service_jobs(service_id):
             "has_previous": pagination.has_prev
         }
     }), 200
+
+
+
+@services_bp.get("/services/<int:service_id>/analytics")
+def get_service_analytics(service_id):
+    """Return historical monitoring analytics for one service."""
+
+    # Check whether the service exists.
+    service = db.session.get(Service, service_id)
+
+    if service is None:
+        return jsonify({
+            "error": "service_not_found",
+            "message": "Service not found"
+        }), 404
+
+    # Supported analytics time ranges.
+    ranges = {
+        "1h": timedelta(hours=1),
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+        "30d": timedelta(days=30),
+    }
+
+    selected_range = request.args.get("range", "24h")
+
+    if selected_range not in ranges:
+        return jsonify({
+            "error": "validation_error",
+            "message": "range must be one of: 1h, 24h, 7d, 30d"
+        }), 400
+
+    # Calculate the beginning of the selected time range.
+    since = utcnow() - ranges[selected_range]
+
+    # Get all jobs for this service within the selected range.
+    base_query = MonitoringJob.query.filter(
+        MonitoringJob.service_id == service_id,
+        MonitoringJob.created_at >= since
+    )
+
+    # Count jobs grouped by status.
+    status_rows = (
+        base_query
+        .with_entities(
+            MonitoringJob.status,
+            func.count(MonitoringJob.id)
+        )
+        .group_by(MonitoringJob.status)
+        .all()
+    )
+
+    status_counts = {
+        status: count
+        for status, count in status_rows
+    }
+
+    succeeded = status_counts.get("succeeded", 0)
+    failed = status_counts.get("failed", 0)
+    queued = status_counts.get("queued", 0)
+    running = status_counts.get("running", 0)
+
+    total = sum(status_counts.values())
+    completed = succeeded + failed
+
+    success_rate = (
+        round((succeeded / completed) * 100, 2)
+        if completed else 0
+    )
+
+    # Calculate average response time.
+    average_response = (
+        base_query
+        .with_entities(
+            func.avg(MonitoringJob.response_time_ms)
+        )
+        .scalar()
+    )
+
+    # Get HTTP status distribution.
+    http_rows = (
+        base_query
+        .filter(MonitoringJob.http_status.isnot(None))
+        .with_entities(
+            MonitoringJob.http_status,
+            func.count(MonitoringJob.id)
+        )
+        .group_by(MonitoringJob.http_status)
+        .order_by(MonitoringJob.http_status)
+        .all()
+    )
+
+    http_distribution = [
+        {
+            "http_status": status,
+            "count": count
+        }
+        for status, count in http_rows
+    ]
+
+    # Get the latest 500 checks that have response-time data.
+    # Reverse them so the chart displays oldest to newest.
+    trend_jobs = (
+        base_query
+        .filter(MonitoringJob.response_time_ms.isnot(None))
+        .order_by(MonitoringJob.created_at.desc())
+        .limit(500)
+        .all()
+    )
+
+    trend_jobs.reverse()
+
+    response_time_history = [
+        {
+            "created_at": job.created_at.isoformat(),
+            "response_time_ms": job.response_time_ms,
+            "status": job.status
+        }
+        for job in trend_jobs
+    ]
+
+    return jsonify({
+        "service_id": service.id,
+        "service_name": service.name,
+        "range": selected_range,
+        "summary": {
+            "total_checks": total,
+            "succeeded": succeeded,
+            "failed": failed,
+            "queued": queued,
+            "running": running,
+            "success_rate": success_rate,
+            "average_response_time_ms": (
+                round(float(average_response), 2)
+                if average_response is not None else None
+            )
+        },
+        "status_distribution": status_counts,
+        "http_distribution": http_distribution,
+        "response_time_history": response_time_history
+    }), 200

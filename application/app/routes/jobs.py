@@ -13,8 +13,13 @@ jobs_bp = Blueprint("jobs", __name__)
 def create_job():
     payload = request.get_json(silent=True) or {}
     service_id = payload.get("service_id")
-    if not isinstance(service_id, int):
-        return jsonify({"error": "validation_error", "message": "service_id must be an integer"}), 400
+
+    if isinstance(service_id, bool) or not isinstance(service_id, int):
+        return jsonify({
+            "error": "validation_error",
+            "message": "service_id must be an integer"
+        }), 400
+
     service = db.session.get(Service, service_id)
     if service is None or not service.enabled:
         return jsonify({"error": "service_not_found", "message": "Enabled service not found"}), 404

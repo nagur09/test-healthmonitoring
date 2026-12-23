@@ -1,14 +1,15 @@
 """Service registration and listing endpoints."""
 
-from flask import Blueprint, jsonify, request
 from datetime import timedelta
-from sqlalchemy.exc import IntegrityError
-from app.extensions import db
-from app.models import Service
-from app.security import UnsafeTarget, validate_public_http_url
+
+from flask import Blueprint, jsonify, request
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
+
+from app.extensions import db
 from app.models import Service, MonitoringJob, utcnow
+from app.security import UnsafeTarget, validate_public_http_url
+
 
 services_bp = Blueprint("services", __name__)
 

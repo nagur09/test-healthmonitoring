@@ -57,7 +57,9 @@ def create_app(test_config=None):
     def service_details_page(service_id):
         """Render the details page for an existing service."""
 
-        service = db.session.get(models.Service, service_id)
+        from app.models import Service
+
+        service = db.session.get(Service, service_id)
 
         if service is None:
             return jsonify({

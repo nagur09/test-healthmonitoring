@@ -46,8 +46,14 @@ function sleep(milliseconds) {
     });
 }
 
+let messageTimer = null;
+
 function showMessage(message, isError = false) {
     const box = $("pageMessage");
+
+    if (messageTimer) {
+        window.clearTimeout(messageTimer);
+    }
 
     box.textContent = message;
     box.classList.remove("hidden", "error");
@@ -56,8 +62,9 @@ function showMessage(message, isError = false) {
         box.classList.add("error");
     }
 
-    window.setTimeout(() => {
+    messageTimer = window.setTimeout(() => {
         box.classList.add("hidden");
+        messageTimer = null;
     }, 5000);
 }
 
@@ -65,7 +72,9 @@ async function apiRequest(url, options = {}) {
     const response = await fetch(url, {
         ...options,
         headers: {
-            "Content-Type": "application/json",
+            ...(options.body ? {
+                "Content-Type": "application/json"
+            } : {}),
             ...(options.headers || {})
         }
     });
@@ -74,7 +83,9 @@ async function apiRequest(url, options = {}) {
 
     if (!response.ok) {
         throw new Error(
-            data.message || data.error || `Request failed: ${response.status}`
+            data.message ||
+            data.error ||
+            `API request failed with status ${response.status}`
         );
     }
 
@@ -519,8 +530,20 @@ $("statusFilter").addEventListener("change", event => {
     renderHistory();
 });
 
+const savedTheme = localStorage.getItem("pulsewatch-theme");
+
+if (savedTheme === "dark") {
+    document.body.classList.add("dark");
+}
+
 $("themeToggle").addEventListener("click", () => {
     document.body.classList.toggle("dark");
+
+    const theme = document.body.classList.contains("dark")
+        ? "dark"
+        : "light";
+
+    localStorage.setItem("pulsewatch-theme", theme);
 });
 
 /* Initial page load */

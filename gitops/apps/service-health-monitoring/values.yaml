@@ -1,0 +1,32 @@
+replicaCount: 1
+image:
+  api:
+    repository: registry.example.invalid/group/service-health-monitoring-api/api
+    tag: "replace-with-commit-sha"
+    pullPolicy: IfNotPresent
+  worker:
+    repository: registry.example.invalid/group/service-health-monitoring-api/worker
+    tag: "replace-with-commit-sha"
+    pullPolicy: IfNotPresent
+service:
+  type: ClusterIP
+  port: 5000
+existingSecret: service-health-monitoring-secrets
+database:
+  internal:
+    enabled: true
+    image: postgres:16-alpine
+    database: healthmonitor
+    username: appuser
+    password: change-me-local-only # local demo only; replace with Secret before use
+    storage: 2Gi
+redis:
+  enabled: true
+  image: redis:7-alpine
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

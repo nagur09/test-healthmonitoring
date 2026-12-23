@@ -1,0 +1,70 @@
+stages: [lint, test, build, publish, update_gitops]
+
+lint:
+  image: python:3.12-slim
+  stage: lint
+  script:
+    - pip install -r requirements.txt -r requirements-dev.txt
+    - ruff check .
+
+unit_tests:
+  image: python:3.12-slim
+  stage: test
+  variables:
+    DATABASE_URL: "sqlite://"
+    CELERY_TASK_ALWAYS_EAGER: "true"
+  script:
+    - pip install -r requirements.txt -r requirements-dev.txt
+    - pytest -q
+
+build_images:
+  image: docker:27
+  stage: build
+  services:
+    - name: docker:27-dind
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - docker build -f Dockerfile -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA" .
+    - docker build -f Dockerfile.worker -t "$CI_REGISTRY_IMAGE/worker:$CI_COMMIT_SHA" .
+
+publish_images:
+  image: docker:27
+  stage: publish
+  services:
+    - name: docker:27-dind
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - docker build -f Dockerfile -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA" .
+    - docker build -f Dockerfile.worker -t "$CI_REGISTRY_IMAGE/worker:$CI_COMMIT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/worker:$CI_COMMIT_SHA"
+
+# Add masked/protected GITOPS_REPO_URL and GITOPS_PUSH_TOKEN variables.
+# CI updates the desired image tag in Git; Argo CD performs the deployment.
+update_gitops:
+  image: python:3.12-alpine
+  stage: update_gitops
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  before_script:
+    - apk add --no-cache git
+  script:
+    - test -n "$GITOPS_REPO_URL"
+    - test -n "$GITOPS_PUSH_TOKEN"
+    - git clone "https://oauth2:${GITOPS_PUSH_TOKEN}@${GITOPS_REPO_URL#https://}" gitops
+    - python scripts/update_gitops_image.py gitops/apps/service-health-monitoring/values.yaml "$CI_COMMIT_SHA"
+    - cd gitops
+    - git config user.email "gitlab-ci@example.invalid"
+    - git config user.name "GitLab CI"
+    - git add apps/service-health-monitoring/values.yaml
+    - git commit -m "chore: deploy image $CI_COMMIT_SHA" || echo "No changes"
+    - git push origin HEAD:main

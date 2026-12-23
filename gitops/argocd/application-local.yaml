@@ -1,0 +1,21 @@
+# Replace repoURL before applying. This is a template, not a live connection.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: service-health-monitoring-local
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://gitlab.com/REPLACE_ME/service-health-monitoring-gitops.git
+    targetRevision: main
+    path: apps/service-health-monitoring
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: service-health-monitoring
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - CreateNamespace=true

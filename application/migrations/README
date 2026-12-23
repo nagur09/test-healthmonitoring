@@ -1,0 +1,7 @@
+Flask-Migrate/Alembic schema history.
+
+Create a new migration after model changes:
+    flask --app app:create_app db migrate -m "describe change"
+    flask --app app:create_app db upgrade
+
+Review generated migration code before applying it to a shared database.

@@ -1,0 +1,289 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PulseWatch | Service Monitoring</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body>
+
+<div class="app-layout">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">P</div>
+            <div>
+                <h2>PulseWatch</h2>
+                <small>Monitoring Platform</small>
+            </div>
+        </div>
+
+        <div class="nav-label">WORKSPACE</div>
+
+        <nav>
+            <a href="#overview" class="nav-item active">▦ &nbsp; Overview</a>
+            <a href="#services-section" class="nav-item">◉ &nbsp; Services</a>
+            <a href="#activity-section" class="nav-item">◷ &nbsp; Latest Check</a>
+            <a href="#history-section" class="nav-item">▤ &nbsp; Monitoring History</a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="system-card">
+                <span class="live-dot"></span>
+                <strong>Monitoring system</strong>
+                <small id="sidebar-api-status">Checking API...</small>
+            </div>
+            <div class="sidebar-footer">Service Health Monitor v1.0</div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">Workspace / Overview</div>
+                <h1>Dashboard</h1>
+                <p>Monitor your services and infrastructure health.</p>
+            </div>
+
+            <div class="top-actions">
+                <button id="theme-toggle" class="icon-button"
+                        type="button" title="Toggle theme">☾</button>
+                <button id="refresh-button" class="secondary-button"
+                        type="button">↻ Refresh</button>
+                <button id="open-modal-button" class="primary-button"
+                        type="button">＋ Add Service</button>
+            </div>
+        </header>
+
+        <section id="overview">
+            <div class="welcome-banner">
+                <div>
+                    <span class="eyebrow">MONITORING OVERVIEW</span>
+                    <h2>Your infrastructure at a glance</h2>
+                    <p>Keep track of registered endpoints and their latest health checks.</p>
+                </div>
+                <div class="banner-decoration">◈</div>
+            </div>
+
+            <div class="stats-grid">
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Total Services</span>
+                        <span class="stat-icon blue">▤</span>
+                    </div>
+                    <strong id="total-services">0</strong>
+                    <small>Registered endpoints</small>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Enabled Services</span>
+                        <span class="stat-icon green">✓</span>
+                    </div>
+                    <strong id="enabled-services">0</strong>
+                    <small>Available for monitoring</small>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Disabled Services</span>
+                        <span class="stat-icon orange">Ⅱ</span>
+                    </div>
+                    <strong id="disabled-services">0</strong>
+                    <small>Not currently enabled</small>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span>Latest Check</span>
+                        <span class="stat-icon purple">◷</span>
+                    </div>
+                    <strong id="latest-status">-</strong>
+                    <small id="latest-service">No checks yet</small>
+                </article>
+            </div>
+        </section>
+
+        <section id="services-section" class="content-card">
+            <div class="section-header">
+                <div>
+                    <h2>Registered Services</h2>
+                    <p>Manage your monitored websites and API endpoints.</p>
+                </div>
+                <span class="count-badge" id="service-count">0 services</span>
+            </div>
+
+            <div class="toolbar">
+                <div class="search-box">
+                    <span>⌕</span>
+                    <input id="service-search" type="search"
+                           placeholder="Search services or URLs...">
+                </div>
+
+                <select id="service-filter" aria-label="Filter services">
+                    <option value="all">All services</option>
+                    <option value="enabled">Enabled</option>
+                    <option value="disabled">Disabled</option>
+                </select>
+            </div>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>SERVICE</th>
+                            <th>ENDPOINT</th>
+                            <th>DESCRIPTION</th>
+                            <th>AVAILABILITY</th>
+                            <th>ACTION</th>
+                        </tr>
+                    </thead>
+                    <tbody id="services-table">
+                        <tr><td colspan="5" class="empty-cell">Loading services...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-footer">
+                <span id="table-footer-text">Loading...</span>
+                <span>Data from your monitoring API</span>
+            </div>
+        </section>
+        <section id="history-section" class="content-card">
+    <div class="section-header">
+        <div>
+            <h2>Monitoring History</h2>
+            <p>Review previously executed health checks.</p>
+        </div>
+        <button id="history-refresh" class="secondary-button" type="button">
+            ↻ Refresh History
+        </button>
+    </div>
+
+    <div class="toolbar">
+        <div class="search-box">
+            <span>⌕</span>
+            <input
+                id="history-search"
+                type="search"
+                placeholder="Search service name or job ID..."
+            >
+        </div>
+
+        <select id="history-filter" aria-label="Filter job status">
+            <option value="all">All statuses</option>
+            <option value="succeeded">Succeeded</option>
+            <option value="failed">Failed</option>
+            <option value="queued">Queued</option>
+            <option value="running">Running</option>
+        </select>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>SERVICE</th>
+                    <th>JOB ID</th>
+                    <th>STATUS</th>
+                    <th>HTTP</th>
+                    <th>RESPONSE TIME</th>
+                    <th>CREATED AT</th>
+                </tr>
+            </thead>
+            <tbody id="history-table">
+                <tr>
+                    <td colspan="6" class="empty-cell">
+                        Loading monitoring history...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="table-footer">
+        <span id="history-count">Loading history...</span>
+        <div class="pagination-controls">
+            <button id="history-prev" class="secondary-button"
+                    type="button" disabled>← Previous</button>
+            <span id="history-page">Page 1</span>
+            <button id="history-next" class="secondary-button"
+                    type="button" disabled>Next →</button>
+        </div>
+    </div>
+</section>
+        <section id="activity-section" class="content-card">
+            <div class="section-header">
+                <div>
+                    <h2>Latest Health Check</h2>
+                    <p>Details of the most recently submitted monitoring job.</p>
+                </div>
+                <span class="live-label"><span class="live-dot"></span> Live updates</span>
+            </div>
+
+            <div id="job-result" class="result-empty">
+                <div class="empty-icon">◷</div>
+                <strong>No health check yet</strong>
+                <p>Run a check on one of your registered services to see its result here.</p>
+            </div>
+        </section>
+
+        <footer class="page-footer">
+            PulseWatch · Powered by Flask, PostgreSQL, Redis and Celery
+        </footer>
+    </main>
+</div>
+
+<!-- Add service modal -->
+<div id="service-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal></div>
+
+    <div class="modal-content">
+        <div class="modal-header">
+            <div>
+                <h2>Add a new service</h2>
+                <p>Register a public HTTP or HTTPS endpoint.</p>
+            </div>
+            <button id="close-modal-button" class="close-button"
+                    type="button">×</button>
+        </div>
+
+        <form id="service-form">
+            <label>
+                Service name
+                <input id="service-name" type="text" maxlength="120"
+                       placeholder="Example API" required>
+            </label>
+
+            <label>
+                Service URL
+                <input id="service-url" type="url" maxlength="2048"
+                       placeholder="https://example.com" required>
+            </label>
+
+            <label>
+                Description
+                <input id="service-description" type="text" maxlength="500"
+                       placeholder="Optional description">
+            </label>
+
+            <div id="form-message" class="form-message"></div>
+
+            <div class="modal-actions">
+                <button id="cancel-modal-button" class="secondary-button"
+                        type="button">Cancel</button>
+                <button id="add-service-button" class="primary-button"
+                        type="submit">Register Service</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+</body>
+</html>

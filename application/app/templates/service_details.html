@@ -1,0 +1,235 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Service Details | PulseWatch</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/service_details.css') }}">
+</head>
+
+<body>
+<div class="app-shell">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">P</div>
+            <span>PulseWatch</span>
+        </div>
+
+        <div class="nav-label">MONITORING</div>
+
+        <a class="nav-link" href="/dashboard">
+            <span>◫</span> Overview
+        </a>
+
+        <a class="nav-link active" href="/dashboard#services-section">
+            <span>▤</span> Services
+        </a>
+
+        <a class="nav-link" href="/dashboard#history-section">
+            <span>◷</span> Monitoring History
+        </a>
+
+        <div class="sidebar-bottom">
+            <div class="system-status">
+                <span class="live-dot"></span>
+                <div>
+                    <strong>System operational</strong>
+                    <small>PulseWatch monitoring</small>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">
+                    <a href="/dashboard#services-section">Services</a>
+                    <span>/</span>
+                    <span>Service Details</span>
+                </div>
+                <h1>Service Details</h1>
+                <p class="subtitle">Monitor performance and health of your endpoint.</p>
+            </div>
+
+            <button class="theme-button" id="themeToggle"
+                    type="button" aria-label="Toggle theme">
+                ◐
+            </button>
+        </header>
+
+        <section class="service-header panel">
+            <div class="service-identity">
+                <div class="service-icon">◎</div>
+                <div class="service-heading">
+                    <div class="service-name-line">
+                        <h2 id="serviceName">Loading service...</h2>
+                        <span id="serviceStatus" class="status-badge">Loading</span>
+                    </div>
+                    <a id="serviceUrl" href="#" target="_blank"
+                       rel="noopener noreferrer">Loading URL...</a>
+                    <p id="serviceDescription" class="description"></p>
+                    <small id="createdAt" class="muted"></small>
+                </div>
+            </div>
+
+            <div class="service-actions">
+                <button class="button button-secondary" id="toggleService"
+                        type="button">Disable</button>
+                <button class="button button-primary" id="runCheck"
+                        type="button">↻ Run Check</button>
+            </div>
+        </section>
+
+        <div id="pageMessage" class="message hidden" role="status"></div>
+
+        <section class="section-heading">
+            <div>
+                <h2>Performance overview</h2>
+                <p>Key metrics from your health checks</p>
+            </div>
+            <span class="updated-label" id="lastUpdated">Loading...</span>
+        </section>
+
+        <section class="stats-grid">
+            <article class="stat-card">
+                <div class="stat-top">
+                    <span>Total checks</span>
+                    <span class="stat-icon purple">↗</span>
+                </div>
+                <strong id="totalChecks">—</strong>
+                <small>All recorded checks</small>
+            </article>
+
+            <article class="stat-card">
+                <div class="stat-top">
+                    <span>Success rate</span>
+                    <span class="stat-icon green">✓</span>
+                </div>
+                <strong id="successRate">—</strong>
+                <small>Successful health checks</small>
+            </article>
+
+            <article class="stat-card">
+                <div class="stat-top">
+                    <span>Average response</span>
+                    <span class="stat-icon blue">◷</span>
+                </div>
+                <strong id="averageResponse">—</strong>
+                <small>Response time in milliseconds</small>
+            </article>
+
+            <article class="stat-card">
+                <div class="stat-top">
+                    <span>Failed checks</span>
+                    <span class="stat-icon red">!</span>
+                </div>
+                <strong id="failedChecks">—</strong>
+                <small>Checks that failed</small>
+            </article>
+        </section>
+
+        <section class="charts-grid">
+            <article class="panel chart-panel">
+                <div class="panel-heading">
+                    <div>
+                        <h3>Response time</h3>
+                        <p>Response time across recent checks</p>
+                    </div>
+                    <span class="chart-unit">Milliseconds</span>
+                </div>
+                <div class="chart-area">
+                    <svg id="responseChart" viewBox="0 0 700 220"
+                         preserveAspectRatio="none"
+                         role="img" aria-label="Response time trend chart">
+                        <text x="350" y="110" text-anchor="middle"
+                              fill="currentColor">Loading chart...</text>
+                    </svg>
+                </div>
+                <div class="chart-legend">
+                    <span class="legend-dot response-dot"></span>
+                    Response time
+                </div>
+            </article>
+
+            <article class="panel chart-panel">
+                <div class="panel-heading">
+                    <div>
+                        <h3>HTTP status distribution</h3>
+                        <p>HTTP codes returned by the endpoint</p>
+                    </div>
+                </div>
+                <div id="httpDistribution" class="http-distribution">
+                    <p class="muted">Loading HTTP status data...</p>
+                </div>
+            </article>
+        </section>
+
+        <section class="panel history-panel" id="history">
+            <div class="panel-heading history-heading">
+                <div>
+                    <h3>Health check history</h3>
+                    <p>Individual monitoring results for this service</p>
+                </div>
+
+                <select id="statusFilter" class="filter-select"
+                        aria-label="Filter by status">
+                    <option value="all">All statuses</option>
+                    <option value="succeeded">Succeeded</option>
+                    <option value="failed">Failed</option>
+                    <option value="queued">Queued</option>
+                    <option value="running">Running</option>
+                </select>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Check ID</th>
+                            <th>Created</th>
+                            <th>Status</th>
+                            <th>HTTP code</th>
+                            <th>Response time</th>
+                            <th>Error</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyBody">
+                        <tr>
+                            <td colspan="6" class="empty-cell">
+                                Loading health-check history...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pagination">
+                <span id="paginationInfo">Loading...</span>
+                <div>
+                    <button class="button button-secondary" id="previousPage"
+                            type="button" disabled>Previous</button>
+                    <button class="button button-secondary" id="nextPage"
+                            type="button" disabled>Next</button>
+                </div>
+            </div>
+        </section>
+
+        <footer class="footer">
+            PulseWatch · Service Monitoring Platform
+        </footer>
+    </main>
+</div>
+
+<script id="pulsewatch-service-id" type="application/json">
+    {{ service_id | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/service_details.js') }}"
+        defer></script>
+</body>
+</html>

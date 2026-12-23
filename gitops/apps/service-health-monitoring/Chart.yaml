@@ -1,0 +1,6 @@
+apiVersion: v2
+name: service-health-monitoring
+description: Flask API and Celery worker Helm chart
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

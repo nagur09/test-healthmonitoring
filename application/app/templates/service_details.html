@@ -93,7 +93,16 @@
                 <h2>Performance overview</h2>
                 <p>Key metrics from your health checks</p>
             </div>
-            <span class="updated-label" id="lastUpdated">Loading...</span>
+            <div class="analytics-controls">
+                <label for="analyticsRange">Time range</label>
+                <select id="analyticsRange" class="filter-select">
+                    <option value="1h">Last 1 hour</option>
+                    <option value="24h" selected>Last 24 hours</option>
+                    <option value="7d">Last 7 days</option>
+                    <option value="30d">Last 30 days</option>
+                </select>
+                <span class="updated-label" id="lastUpdated">Loading...</span>
+            </div>
         </section>
 
         <section class="stats-grid">
@@ -103,7 +112,7 @@
                     <span class="stat-icon purple">↗</span>
                 </div>
                 <strong id="totalChecks">—</strong>
-                <small>All recorded checks</small>
+                <small>Checks in selected period</small>
             </article>
 
             <article class="stat-card">
@@ -112,7 +121,7 @@
                     <span class="stat-icon green">✓</span>
                 </div>
                 <strong id="successRate">—</strong>
-                <small>Successful health checks</small>
+                <small>Completed successful checks</small>
             </article>
 
             <article class="stat-card">
@@ -121,7 +130,7 @@
                     <span class="stat-icon blue">◷</span>
                 </div>
                 <strong id="averageResponse">—</strong>
-                <small>Response time in milliseconds</small>
+                <small>Average response time</small>
             </article>
 
             <article class="stat-card">
@@ -130,7 +139,7 @@
                     <span class="stat-icon red">!</span>
                 </div>
                 <strong id="failedChecks">—</strong>
-                <small>Checks that failed</small>
+                <small>Failed checks in selected period</small>
             </article>
         </section>
 

@@ -8,10 +8,12 @@ const serviceId = JSON.parse(
 const state = {
     service: null,
     jobs: [],
+    analytics: null,
     page: 1,
     perPage: 10,
     totalPages: 1,
     filter: "all",
+    analyticsRange: "24h",
     loading: false,
     checkInProgress: false
 };
@@ -92,7 +94,7 @@ async function apiRequest(url, options = {}) {
     return data;
 }
 
-/* Load service details and statistics */
+/* Load service details */
 
 async function loadServiceDetails() {
     const data = await apiRequest(`/api/services/${serviceId}`);
@@ -100,7 +102,193 @@ async function loadServiceDetails() {
     state.service = data.service;
 
     renderService(data.service);
-    renderStatistics(data.statistics);
+}
+
+/* Load service analytics */
+
+async function loadAnalytics() {
+    const data = await apiRequest(
+        `/api/services/${serviceId}/analytics?range=${state.analyticsRange}`
+    );
+
+    state.analytics = data;
+
+    renderAnalytics(data);
+}
+
+/* Render analytics summary */
+
+function renderAnalytics(data) {
+    const stats = data.summary || {};
+
+    $("totalChecks").textContent = stats.total_checks ?? 0;
+
+    $("successRate").textContent =
+        `${Number(stats.success_rate ?? 0).toFixed(1)}%`;
+
+    $("averageResponse").textContent =
+        stats.average_response_time_ms == null
+            ? "—"
+            : `${Number(stats.average_response_time_ms).toFixed(2)} ms`;
+
+    $("failedChecks").textContent = stats.failed ?? 0;
+
+    $("lastUpdated").textContent =
+        `Updated ${new Date().toLocaleTimeString()}`;
+
+    renderAnalyticsCharts(data);
+}
+
+/* Render analytics charts */
+
+function renderAnalyticsCharts(data) {
+    const responseHistory = Array.isArray(data.response_time_history)
+        ? data.response_time_history
+        : [];
+
+    const httpDistribution = Array.isArray(data.http_distribution)
+        ? data.http_distribution
+        : [];
+
+    renderAnalyticsResponseChart(responseHistory);
+    renderAnalyticsHTTPDistribution(httpDistribution);
+}
+
+/* Draw response-time chart using analytics data */
+
+function renderAnalyticsResponseChart(history) {
+    const svg = $("responseChart");
+
+    const validHistory = [...history]
+        .filter(item => item.response_time_ms != null)
+        .sort((a, b) =>
+            new Date(a.created_at) - new Date(b.created_at)
+        );
+
+    if (validHistory.length === 0) {
+        svg.innerHTML = `
+            <text x="350" y="110" text-anchor="middle"
+                  fill="currentColor">
+                No response-time data available for this period
+            </text>
+        `;
+        return;
+    }
+
+    const values = validHistory.map(item =>
+        Number(item.response_time_ms)
+    );
+
+    const left = 42;
+    const right = 680;
+    const top = 20;
+    const bottom = 180;
+
+    const maxValue = Math.max(...values, 1);
+    const minValue = Math.min(...values, 0);
+    const range = Math.max(maxValue - minValue, 1);
+
+    const points = values.map((value, index) => {
+        const x = values.length === 1
+            ? (left + right) / 2
+            : left + (index / (values.length - 1)) * (right - left);
+
+        const y = bottom -
+            ((value - minValue) / range) * (bottom - top);
+
+        return { x, y, value };
+    });
+
+    const path = points.map((point, index) =>
+        `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
+    ).join(" ");
+
+    const gridLines = [20, 60, 100, 140, 180].map(y => `
+        <line x1="${left}" y1="${y}" x2="${right}" y2="${y}"
+              stroke="currentColor" opacity=".12"
+              stroke-dasharray="4 5"/>
+    `).join("");
+
+    const dots = points.map(point => `
+        <circle cx="${point.x}" cy="${point.y}" r="4"
+                fill="#6758e8" stroke="white" stroke-width="1.5">
+            <title>${point.value.toFixed(2)} ms</title>
+        </circle>
+    `).join("");
+
+    svg.innerHTML = `
+        ${gridLines}
+
+        <path d="${path}" fill="none"
+              stroke="#6758e8"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"/>
+
+        ${dots}
+
+        <text x="${left}" y="205"
+              fill="currentColor" opacity=".65"
+              font-size="10">Older</text>
+
+        <text x="${right}" y="205"
+              text-anchor="end"
+              fill="currentColor" opacity=".65"
+              font-size="10">Recent</text>
+    `;
+}
+
+/* HTTP status distribution from analytics */
+
+function renderAnalyticsHTTPDistribution(entries) {
+    const container = $("httpDistribution");
+
+    if (!entries.length) {
+        container.innerHTML =
+            '<p class="muted">No HTTP status data available.</p>';
+        return;
+    }
+
+    const total = entries.reduce(
+        (sum, item) => sum + item.count,
+        0
+    );
+
+    container.innerHTML = entries.map(item => {
+        const code = String(item.http_status);
+        const count = Number(item.count);
+        const percentage = total
+            ? (count / total) * 100
+            : 0;
+
+        const number = Number(code);
+
+        let category = "other";
+
+        if (number >= 200 && number < 300) {
+            category = "success";
+        } else if (number >= 300 && number < 400) {
+            category = "redirect";
+        } else if (number >= 400 && number < 500) {
+            category = "client-error";
+        } else if (number >= 500) {
+            category = "server-error";
+        }
+
+        return `
+            <div class="http-row">
+                <div class="http-label">
+                    <span>HTTP ${escapeHTML(code)}</span>
+                    <strong>${count} (${percentage.toFixed(0)}%)</strong>
+                </div>
+
+                <div class="http-track">
+                    <div class="http-fill ${category}"
+                         style="width:${percentage}%"></div>
+                </div>
+            </div>
+        `;
+    }).join("");
 }
 
 /* Display service information */
@@ -130,25 +318,6 @@ function renderService(service) {
     $("toggleService").disabled = false;
 }
 
-/* Display statistics */
-
-function renderStatistics(stats) {
-    $("totalChecks").textContent = stats.total_checks ?? 0;
-
-    $("successRate").textContent =
-        `${Number(stats.success_rate ?? 0).toFixed(1)}%`;
-
-    $("averageResponse").textContent =
-        stats.average_response_time_ms == null
-            ? "—"
-            : `${Number(stats.average_response_time_ms).toFixed(2)} ms`;
-
-    $("failedChecks").textContent = stats.failed ?? 0;
-
-    $("lastUpdated").textContent =
-        `Updated ${new Date().toLocaleTimeString()}`;
-}
-
 /* Load individual health-check records */
 
 async function loadJobs() {
@@ -162,10 +331,13 @@ async function loadJobs() {
     );
 
     state.jobs = data.items || [];
-    state.totalPages = Math.max(1, data.pagination.pages || 1);
+
+    state.totalPages = Math.max(
+        1,
+        data.pagination.pages || 1
+    );
 
     renderHistory();
-    renderCharts();
     renderPagination(data.pagination);
 }
 
@@ -221,134 +393,6 @@ function renderPagination(pagination) {
 
     $("previousPage").disabled = !pagination.has_previous;
     $("nextPage").disabled = !pagination.has_next;
-}
-
-/* Draw response-time trend using SVG */
-
-function renderCharts() {
-    renderResponseChart();
-    renderHTTPDistribution();
-}
-
-function renderResponseChart() {
-    const svg = $("responseChart");
-
-    const validJobs = [...state.jobs]
-        .filter(job => job.response_time_ms != null)
-        .reverse();
-
-    if (validJobs.length === 0) {
-        svg.innerHTML = `
-            <text x="350" y="110" text-anchor="middle"
-                  fill="currentColor">No response-time data available</text>
-        `;
-        return;
-    }
-
-    const values = validJobs.map(job => Number(job.response_time_ms));
-    const maxValue = Math.max(...values, 1);
-    const minValue = Math.min(...values, 0);
-
-    const left = 42;
-    const right = 680;
-    const top = 20;
-    const bottom = 180;
-
-    const range = Math.max(maxValue - minValue, 1);
-
-    const points = values.map((value, index) => {
-        const x = values.length === 1
-            ? (left + right) / 2
-            : left + (index / (values.length - 1)) * (right - left);
-
-        const y = bottom - ((value - minValue) / range) * (bottom - top);
-
-        return { x, y, value };
-    });
-
-    const path = points.map((point, index) =>
-        `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
-    ).join(" ");
-
-    const area =
-        `${path} L ${points[points.length - 1].x} ${bottom} L ${points[0].x} ${bottom} Z`;
-
-    const gridLines = [20, 60, 100, 140, 180].map(y => `
-        <line x1="${left}" y1="${y}" x2="${right}" y2="${y}"
-              stroke="currentColor" opacity=".12"
-              stroke-dasharray="4 5"/>
-    `).join("");
-
-    const dots = points.map(point => `
-        <circle cx="${point.x}" cy="${point.y}" r="4"
-                fill="#6758e8" stroke="white" stroke-width="1.5">
-            <title>${point.value.toFixed(2)} ms</title>
-        </circle>
-    `).join("");
-
-    svg.innerHTML = `
-        ${gridLines}
-        <path d="${area}" fill="#6758e8" opacity=".10"/>
-        <path d="${path}" fill="none" stroke="#6758e8"
-              stroke-width="3" stroke-linecap="round"
-              stroke-linejoin="round"/>
-        ${dots}
-        <text x="${left}" y="205" fill="currentColor"
-              opacity=".65" font-size="10">Older</text>
-        <text x="${right}" y="205" text-anchor="end"
-              fill="currentColor" opacity=".65" font-size="10">Recent</text>
-    `;
-}
-
-/* HTTP status distribution */
-
-function renderHTTPDistribution() {
-    const container = $("httpDistribution");
-
-    const codes = {};
-
-    state.jobs.forEach(job => {
-        if (job.http_status != null) {
-            const code = String(job.http_status);
-            codes[code] = (codes[code] || 0) + 1;
-        }
-    });
-
-    const entries = Object.entries(codes)
-        .sort((a, b) => Number(a[0]) - Number(b[0]));
-
-    if (entries.length === 0) {
-        container.innerHTML =
-            '<p class="muted">No HTTP status data available.</p>';
-        return;
-    }
-
-    const total = entries.reduce((sum, item) => sum + item[1], 0);
-
-    container.innerHTML = entries.map(([code, count]) => {
-        const percentage = (count / total) * 100;
-        const number = Number(code);
-
-        let category = "other";
-
-        if (number >= 200 && number < 300) category = "success";
-        else if (number >= 300 && number < 400) category = "redirect";
-        else if (number >= 400 && number < 500) category = "client-error";
-        else if (number >= 500) category = "server-error";
-
-        return `
-            <div class="http-row">
-                <div class="http-label">
-                    <span>HTTP ${escapeHTML(code)}</span>
-                    <strong>${count} (${percentage.toFixed(0)}%)</strong>
-                </div>
-                <div class="http-track">
-                    <div class="http-fill ${category}"
-                         style="width:${percentage}%"></div>
-                </div>
-            </div>
-        `;
-    }).join("");
 }
 
 /* Enable or disable service */
@@ -499,6 +543,7 @@ async function runCheck() {
 async function refreshPageData() {
     try {
         await loadServiceDetails();
+        await loadAnalytics();
         await loadJobs();
     } catch (error) {
         showMessage(error.message, true);
@@ -530,6 +575,16 @@ $("statusFilter").addEventListener("change", event => {
     renderHistory();
 });
 
+$("analyticsRange").addEventListener("change", async event => {
+    state.analyticsRange = event.target.value;
+
+    try {
+        await loadAnalytics();
+    } catch (error) {
+        showMessage(error.message, true);
+    }
+});
+
 const savedTheme = localStorage.getItem("pulsewatch-theme");
 
 if (savedTheme === "dark") {
@@ -556,6 +611,7 @@ async function initializePage() {
 
     try {
         await loadServiceDetails();
+        await loadAnalytics();
         await loadJobs();
     } catch (error) {
         showMessage(error.message, true);

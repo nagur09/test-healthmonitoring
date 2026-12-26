@@ -759,3 +759,35 @@ body.dark .http-track {
         padding: 14px;
     }
 }
+
+/* Analytics time-range controls */
+
+.analytics-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.analytics-controls label {
+    font-size: 13px;
+    color: var(--muted, #777);
+}
+
+.analytics-controls .filter-select {
+    min-width: 135px;
+}
+
+/* Improve chart responsiveness */
+
+.chart-area {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+.chart-area svg {
+    display: block;
+    width: 100%;
+    min-height: 180px;
+}

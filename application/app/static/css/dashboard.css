@@ -610,7 +610,8 @@ td {
     font-weight: 700;
 }
 
-.modal-content input {
+.modal-content input,
+.modal-content select {
     display: block;
     width: 100%;
     margin-top: 8px;
@@ -830,7 +831,7 @@ body.dark .run-button {
 .service-actions {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
@@ -877,4 +878,25 @@ body.dark .enable-action {
 
 .service-details-link:hover {
     text-decoration: underline;
+}
+
+/* Archive service action */
+.archive-button {
+    background: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+    padding: 8px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.2s ease;
+}
+
+.archive-button:hover {
+    background: #ffe4e6;
+}
+
+.archive-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }

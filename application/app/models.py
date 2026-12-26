@@ -20,6 +20,14 @@ class Service(db.Model):
     description = db.Column(db.String(500))
     enabled = db.Column(db.Boolean, nullable=False, default=True)
 
+    # Soft deletion: archived services are hidden from active monitoring.
+    is_archived = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default="false"
+    )
+
     # Automatic monitoring configuration.
     check_interval_minutes = db.Column(
         db.Integer,
@@ -51,6 +59,7 @@ class Service(db.Model):
             "url": self.url,
             "description": self.description,
             "enabled": self.enabled,
+            "is_archived": self.is_archived,
             "check_interval_minutes": self.check_interval_minutes,
             "next_check_at": (
                 self.next_check_at.isoformat()

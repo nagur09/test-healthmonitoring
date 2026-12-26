@@ -2,12 +2,17 @@
 const API = "/api";
 
 const servicesTable = document.getElementById("services-table");
+const archivedServicesTable = document.getElementById(
+    "archived-services-table"
+);
 const serviceForm = document.getElementById("service-form");
 const modal = document.getElementById("service-modal");
 const jobResult = document.getElementById("job-result");
 
 let servicesCache = [];
+let archivedServicesCache = [];
 let toastTimer;
+let editingServiceId = null;
 
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, character => ({
@@ -40,13 +45,63 @@ function notify(message) {
 }
 
 function openModal() {
+    editingServiceId = null;
+
+    serviceForm.reset();
+
+    document.getElementById("service-modal-title").textContent =
+        "Add a new service";
+
+    document.getElementById("add-service-button").textContent =
+        "Register Service";
+
+    document.getElementById("service-interval").value = "5";
+
+    document.getElementById("form-message").textContent = "";
+
     modal.classList.remove("hidden");
+
+    document.getElementById("service-name").focus();
+}
+
+function openEditModal(serviceId) {
+    const service = servicesCache.find(
+        item => item.id === serviceId
+    );
+
+    if (!service) {
+        notify("Service not found");
+        return;
+    }
+
+    editingServiceId = service.id;
+
+    document.getElementById("service-name").value = service.name;
+    document.getElementById("service-url").value = service.url;
+
+    document.getElementById("service-description").value =
+        service.description || "";
+
+    document.getElementById("service-interval").value =
+        String(service.check_interval_minutes || 5);
+
+    document.getElementById("service-modal-title").textContent =
+        "Edit Service";
+
+    document.getElementById("add-service-button").textContent =
+        "Save Changes";
+
+    document.getElementById("form-message").textContent = "";
+
+    modal.classList.remove("hidden");
+
     document.getElementById("service-name").focus();
 }
 
 function closeModal() {
     modal.classList.add("hidden");
     document.getElementById("form-message").textContent = "";
+    editingServiceId = null;
 }
 
 document.getElementById("open-modal-button")
@@ -136,6 +191,20 @@ function renderServices() {
                 <td>
                     <div class="service-actions">
                         <button
+                            class="secondary-button"
+                            type="button"
+                            data-edit-service="${service.id}">
+                            Edit
+                        </button>
+
+                        <button
+                            class="archive-button"
+                            type="button"
+                            data-archive-service="${service.id}">
+                            Archive
+                        </button>
+
+                        <button
                             class="toggle-button ${service.enabled ? "disable-action" : "enable-action"}"
                             type="button"
                             data-toggle-service="${service.id}"
@@ -161,6 +230,95 @@ function renderServices() {
 
     document.getElementById("table-footer-text").textContent =
         `Showing ${filtered.length} services`;
+}
+
+function renderArchivedServices() {
+    if (!archivedServicesCache.length) {
+        archivedServicesTable.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-cell">
+                    No archived services found.
+                </td>
+            </tr>
+        `;
+    } else {
+        archivedServicesTable.innerHTML =
+            archivedServicesCache.map(service => `
+                <tr>
+                    <td>
+                        <span class="service-name">
+                            ${escapeHTML(service.name)}
+                        </span>
+                        <span class="service-id">
+                            Service ID: ${service.id}
+                        </span>
+                    </td>
+
+                    <td>
+                        <a class="endpoint"
+                           href="${escapeHTML(service.url)}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+                            ${escapeHTML(service.url)}
+                        </a>
+                    </td>
+
+                    <td>
+                        ${escapeHTML(service.description || "No description")}
+                    </td>
+
+                    <td>
+                        <span class="status-pill disabled">
+                            Archived
+                        </span>
+                    </td>
+
+                    <td>
+                        <button
+                            class="secondary-button"
+                            type="button"
+                            data-restore-service="${service.id}">
+                            Restore
+                        </button>
+                    </td>
+                </tr>
+            `).join("");
+    }
+
+    document.getElementById("archived-service-count").textContent =
+        `${archivedServicesCache.length} archived`;
+
+    document.getElementById("archived-table-footer").textContent =
+        `Showing ${archivedServicesCache.length} archived services`;
+}
+
+async function loadArchivedServices() {
+    archivedServicesTable.innerHTML = `
+        <tr>
+            <td colspan="5" class="empty-cell">
+                Loading archived services...
+            </td>
+        </tr>
+    `;
+
+    try {
+        const data = await apiRequest(`${API}/services/archived`);
+
+        archivedServicesCache = data.items || [];
+
+        renderArchivedServices();
+
+    } catch (error) {
+        archivedServicesTable.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-cell">
+                    ${escapeHTML(error.message)}
+                </td>
+            </tr>
+        `;
+
+        notify("Unable to load archived services");
+    }
 }
 
 async function loadServices() {
@@ -201,37 +359,112 @@ serviceForm.addEventListener("submit", async event => {
     const button = document.getElementById("add-service-button");
     const message = document.getElementById("form-message");
 
-    button.disabled = true;
-    button.textContent = "Registering...";
+    const isEditing = editingServiceId !== null;
 
     const payload = {
         name: document.getElementById("service-name").value.trim(),
         url: document.getElementById("service-url").value.trim(),
         description:
-            document.getElementById("service-description").value.trim()
+            document.getElementById("service-description").value.trim(),
+        check_interval_minutes: Number(
+            document.getElementById("service-interval").value
+        )
     };
 
+    button.disabled = true;
+    button.textContent = isEditing ? "Saving..." : "Registering...";
+
     try {
-        await apiRequest(`${API}/services`, {
-            method: "POST",
+        const url = isEditing
+            ? `${API}/services/${editingServiceId}`
+            : `${API}/services`;
+
+        await apiRequest(url, {
+            method: isEditing ? "PUT" : "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
         });
 
         serviceForm.reset();
+
         closeModal();
+
         await loadServices();
-        notify("Service registered successfully");
+        await loadArchivedServices();
+        await loadHistory();
+
+        notify(
+            isEditing
+                ? "Service updated successfully"
+                : "Service registered successfully"
+        );
 
     } catch (error) {
         message.textContent = error.message;
     } finally {
         button.disabled = false;
-        button.textContent = "Register Service";
+        button.textContent = isEditing
+            ? "Save Changes"
+            : "Register Service";
     }
 });
 
 servicesTable.addEventListener("click", async event => {
+
+    // Edit service
+    const editButton = event.target.closest("[data-edit-service]");
+
+    if (editButton) {
+        const serviceId = Number(editButton.dataset.editService);
+        openEditModal(serviceId);
+        return;
+    }
+
+    // Archive service
+    const archiveButton = event.target.closest("[data-archive-service]");
+
+    if (archiveButton) {
+        const serviceId = Number(archiveButton.dataset.archiveService);
+
+        const service = servicesCache.find(
+            item => item.id === serviceId
+        );
+
+        if (!service) {
+            notify("Service not found");
+            return;
+        }
+
+        const confirmed = window.confirm(
+            `Are you sure you want to archive "${service.name}"?\n\n` +
+            "Automatic monitoring will stop. Existing monitoring history will be preserved."
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        archiveButton.disabled = true;
+        archiveButton.textContent = "Archiving...";
+
+        try {
+            await apiRequest(`${API}/services/${serviceId}`, {
+                method: "DELETE"
+            });
+
+            await loadServices();
+            await loadArchivedServices();
+            await loadHistory();
+
+            notify("Service archived successfully");
+
+        } catch (error) {
+            notify(`Unable to archive service: ${error.message}`);
+            await loadServices();
+        }
+
+        return;
+    }
 
     // Enable / Disable service
     const toggleButton = event.target.closest("[data-toggle-service]");
@@ -301,6 +534,42 @@ servicesTable.addEventListener("click", async event => {
     } finally {
         button.disabled = false;
         button.textContent = originalText;
+    }
+});
+
+archivedServicesTable.addEventListener("click", async event => {
+    const button = event.target.closest("[data-restore-service]");
+
+    if (!button) return;
+
+    const serviceId = Number(button.dataset.restoreService);
+
+    const confirmed = window.confirm(
+        "Restore this service? Monitoring will be enabled again."
+    );
+
+    if (!confirmed) return;
+
+    button.disabled = true;
+    button.textContent = "Restoring...";
+
+    try {
+        await apiRequest(
+            `${API}/services/${serviceId}/restore`,
+            {
+                method: "POST"
+            }
+        );
+
+        notify("Service restored successfully");
+
+        await loadServices();
+        await loadArchivedServices();
+
+    } catch (error) {
+        notify(`Unable to restore service: ${error.message}`);
+        button.disabled = false;
+        button.textContent = "Restore";
     }
 });
 
@@ -382,12 +651,16 @@ async function showJobResult(jobId) {
 document.getElementById("refresh-button").addEventListener("click", async () => {
     await checkAPI();
     await loadServices();
+    await loadArchivedServices();
+    await loadHistory();
+
     notify("Dashboard refreshed");
 });
 
 async function initializeDashboard() {
     await checkAPI();
     await loadServices();
+    await loadArchivedServices();
     await loadHistory();
 }
 

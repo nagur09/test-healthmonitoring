@@ -22,6 +22,19 @@ def perform_health_check(self, job_id):
     if job is None:
         return {"status": "missing", "job_id": job_id}
 
+    # Do not execute a queued job for an archived service.
+    if job.service is None or job.service.is_archived:
+        job.status = "failed"
+        job.error_message = "Service was archived before health check execution"
+        job.finished_at = datetime.now(timezone.utc)
+        db.session.commit()
+
+        return {
+            "job_id": job.id,
+            "status": job.status,
+            "message": job.error_message,
+        }
+
     job.status = "running"
     job.started_at = datetime.now(timezone.utc)
     db.session.commit()
@@ -90,6 +103,7 @@ def schedule_due_health_checks():
         Service.query
         .filter(
             Service.enabled.is_(True),
+            Service.is_archived.is_(False),
             db.or_(
                 Service.next_check_at.is_(None),
                 Service.next_check_at <= now,

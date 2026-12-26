@@ -16,7 +16,15 @@ services_bp = Blueprint("services", __name__)
 
 @services_bp.get("/services")
 def list_services():
-    items = Service.query.order_by(Service.id.asc()).all()
+    """Return active services only."""
+
+    items = (
+        Service.query
+        .filter(Service.is_archived.is_(False))
+        .order_by(Service.id.asc())
+        .all()
+    )
+
     return jsonify({"items": [item.to_dict() for item in items]}), 200
 
 
@@ -94,6 +102,12 @@ def update_service(service_id):
             "message": "Service not found"
         }), 404
 
+    if service.is_archived:
+        return jsonify({
+            "error": "service_archived",
+            "message": "Archived services cannot be updated"
+        }), 409
+
     payload = request.get_json(silent=True) or {}
 
     has_enabled = "enabled" in payload
@@ -140,6 +154,173 @@ def update_service(service_id):
 
     return jsonify({
         "message": "Service monitoring settings updated",
+        "service": service.to_dict()
+    }), 200
+
+
+@services_bp.put("/services/<int:service_id>")
+def edit_service(service_id):
+    """Edit an existing service's details."""
+
+    service = db.session.get(Service, service_id)
+
+    if service is None:
+        return jsonify({
+            "error": "service_not_found",
+            "message": "Service not found"
+        }), 404
+
+    if service.is_archived:
+        return jsonify({
+            "error": "service_archived",
+            "message": "Archived services cannot be edited"
+        }), 409
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify({
+            "error": "validation_error",
+            "message": "A valid JSON object is required"
+        }), 400
+
+    allowed_fields = {
+        "name",
+        "url",
+        "description",
+        "check_interval_minutes"
+    }
+
+    if not payload or not set(payload).issubset(allowed_fields):
+        return jsonify({
+            "error": "validation_error",
+            "message": "Provide valid service fields to update"
+        }), 400
+
+    # Validate and update service name.
+    if "name" in payload:
+        name = payload["name"]
+
+        if not isinstance(name, str) or not name.strip():
+            return jsonify({
+                "error": "validation_error",
+                "message": "Service name is required"
+            }), 400
+
+        if len(name.strip()) > 120:
+            return jsonify({
+                "error": "validation_error",
+                "message": "Service name cannot exceed 120 characters"
+            }), 400
+
+        service.name = name.strip()
+
+    # Validate and update URL.
+    if "url" in payload:
+        url = payload["url"]
+
+        if not isinstance(url, str) or not url.strip():
+            return jsonify({
+                "error": "validation_error",
+                "message": "A valid service URL is required"
+            }), 400
+
+        if len(url.strip()) > 2048:
+            return jsonify({
+                "error": "validation_error",
+                "message": "URL cannot exceed 2048 characters"
+            }), 400
+
+        try:
+            service.url = validate_public_http_url(url.strip())
+        except UnsafeTarget as exc:
+            return jsonify({
+                "error": "unsafe_url",
+                "message": str(exc)
+            }), 400
+
+    # Validate and update description.
+    if "description" in payload:
+        description = payload["description"]
+
+        if description is not None and not isinstance(description, str):
+            return jsonify({
+                "error": "validation_error",
+                "message": "Description must be text or null"
+            }), 400
+
+        if isinstance(description, str) and len(description) > 500:
+            return jsonify({
+                "error": "validation_error",
+                "message": "Description cannot exceed 500 characters"
+            }), 400
+
+        service.description = (
+            description.strip() if isinstance(description, str) else None
+        )
+
+    # Validate and update monitoring interval.
+    if "check_interval_minutes" in payload:
+        interval = payload["check_interval_minutes"]
+
+        if type(interval) is not int or interval not in (1, 5, 10):
+            return jsonify({
+                "error": "validation_error",
+                "message": "Monitoring interval must be 1, 5 or 10"
+            }), 400
+
+        service.check_interval_minutes = interval
+
+        if service.enabled:
+            service.next_check_at = (
+                utcnow() + timedelta(minutes=interval)
+            )
+
+    try:
+        db.session.commit()
+
+    except IntegrityError:
+        db.session.rollback()
+
+        return jsonify({
+            "error": "duplicate_url",
+            "message": "This URL is already registered"
+        }), 409
+
+    return jsonify({
+        "message": "Service updated successfully",
+        "service": service.to_dict()
+    }), 200
+
+
+@services_bp.delete("/services/<int:service_id>")
+def archive_service(service_id):
+    """Archive a service without deleting its monitoring history."""
+
+    service = db.session.get(Service, service_id)
+
+    if service is None:
+        return jsonify({
+            "error": "service_not_found",
+            "message": "Service not found"
+        }), 404
+
+    if service.is_archived:
+        return jsonify({
+            "error": "service_archived",
+            "message": "Service is already archived"
+        }), 409
+
+    # Stop future automatic and manual monitoring.
+    service.is_archived = True
+    service.enabled = False
+    service.next_check_at = None
+
+    # Do not delete any MonitoringJob records.
+    db.session.commit()
+
+    return jsonify({
+        "message": "Service archived successfully",
         "service": service.to_dict()
     }), 200
 
@@ -373,4 +554,45 @@ def get_service_analytics(service_id):
         "status_distribution": status_counts,
         "http_distribution": http_distribution,
         "response_time_history": response_time_history
+    }), 200
+
+
+@services_bp.post("/services/<int:service_id>/restore")
+def restore_service(service_id):
+    service = db.session.get(Service, service_id)
+
+    if service is None:
+        return jsonify({
+            "error": "service_not_found",
+            "message": "Service not found"
+        }), 404
+
+    if not service.is_archived:
+        return jsonify({
+            "message": "Service is already active"
+        }), 200
+
+    service.is_archived = False
+    service.enabled = True
+    service.next_check_at = utcnow()
+
+    db.session.commit()
+
+    return jsonify({
+        "message": "Service restored successfully",
+        "service": service.to_dict()
+    }), 200
+
+@services_bp.get("/services/archived")
+def list_archived_services():
+    services = (
+        Service.query
+        .filter(Service.is_archived.is_(True))
+        .order_by(Service.id.asc())
+        .all()
+    )
+
+    return jsonify({
+        "items": [service.to_dict() for service in services],
+        "total": len(services)
     }), 200

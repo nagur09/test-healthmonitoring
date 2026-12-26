@@ -21,8 +21,15 @@ def create_job():
         }), 400
 
     service = db.session.get(Service, service_id)
-    if service is None or not service.enabled:
-        return jsonify({"error": "service_not_found", "message": "Enabled service not found"}), 404
+    if (
+        service is None
+        or not service.enabled
+        or service.is_archived
+    ):
+        return jsonify({
+            "error": "service_not_found",
+            "message": "Enabled, active service not found"
+        }), 404
 
     job = MonitoringJob(id=str(uuid4()), service_id=service.id, status="queued")
     db.session.add(job)

@@ -26,6 +26,9 @@
         <nav>
             <a href="#overview" class="nav-item active">▦ &nbsp; Overview</a>
             <a href="#services-section" class="nav-item">◉ &nbsp; Services</a>
+            <a href="#archived-services-section" class="nav-item">
+                ▣ &nbsp; Archived Services
+            </a>
             <a href="#activity-section" class="nav-item">◷ &nbsp; Latest Check</a>
             <a href="#history-section" class="nav-item">▤ &nbsp; Monitoring History</a>
         </nav>
@@ -72,7 +75,7 @@
             <div class="stats-grid">
                 <article class="stat-card">
                     <div class="stat-top">
-                        <span>Total Services</span>
+                        <span>Active Services</span>
                         <span class="stat-icon blue">▤</span>
                     </div>
                     <strong id="total-services">0</strong>
@@ -150,6 +153,42 @@
             <div class="table-footer">
                 <span id="table-footer-text">Loading...</span>
                 <span>Data from your monitoring API</span>
+            </div>
+        </section>
+        <!-- Archived Services -->
+        <section id="archived-services-section" class="content-card">
+            <div class="section-header">
+                <div>
+                    <h2>Archived Services</h2>
+                    <p>View previously archived services and restore them when needed.</p>
+                </div>
+                <span class="count-badge" id="archived-service-count">0 archived</span>
+            </div>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>SERVICE</th>
+                            <th>ENDPOINT</th>
+                            <th>DESCRIPTION</th>
+                            <th>STATUS</th>
+                            <th>ACTION</th>
+                        </tr>
+                    </thead>
+                    <tbody id="archived-services-table">
+                        <tr>
+                            <td colspan="5" class="empty-cell">
+                                Loading archived services...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-footer">
+                <span id="archived-table-footer">Loading archived services...</span>
+                <span>Historical monitoring records are preserved</span>
             </div>
         </section>
         <section id="history-section" class="content-card">
@@ -244,7 +283,7 @@
     <div class="modal-content">
         <div class="modal-header">
             <div>
-                <h2>Add a new service</h2>
+                <h2 id="service-modal-title">Add a new service</h2>
                 <p>Register a public HTTP or HTTPS endpoint.</p>
             </div>
             <button id="close-modal-button" class="close-button"
@@ -268,6 +307,16 @@
                 Description
                 <input id="service-description" type="text" maxlength="500"
                        placeholder="Optional description">
+            </label>
+
+            <label>
+                Monitoring interval
+
+                <select id="service-interval" required>
+                    <option value="1">Every 1 minute</option>
+                    <option value="5" selected>Every 5 minutes</option>
+                    <option value="10">Every 10 minutes</option>
+                </select>
             </label>
 
             <div id="form-message" class="form-message"></div>

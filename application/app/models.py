@@ -122,3 +122,47 @@ class MonitoringJob(db.Model):
                 self.finished_at.isoformat() if self.finished_at else None
             ),
         }
+
+
+class TaskOutbox(db.Model):
+    """Durable queue of Celery tasks waiting to be published to Redis."""
+
+    __tablename__ = "task_outbox"
+
+    id = db.Column(
+        db.String(36),
+        primary_key=True,
+        default=lambda: str(uuid4())
+    )
+
+    task_name = db.Column(db.String(200), nullable=False)
+    task_id = db.Column(db.String(36), nullable=False, unique=True)
+    payload = db.Column(db.JSON, nullable=False)
+    status = db.Column(
+        db.String(20),
+        nullable=False,
+        default="pending",
+        server_default="pending"
+    )
+    attempts = db.Column(
+        db.Integer,
+        nullable=False,
+        default=0,
+        server_default="0"
+    )
+    locked_until = db.Column(db.DateTime(timezone=True), nullable=True)
+    published_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    last_error = db.Column(db.String(1000), nullable=True)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=utcnow
+    )
+
+    __table_args__ = (
+        db.Index(
+            "ix_task_outbox_status_locked_until",
+            "status",
+            "locked_until"
+        ),
+    )

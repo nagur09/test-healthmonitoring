@@ -1,10 +1,10 @@
 """Submit background work and retrieve its durable PostgreSQL record."""
 
 from uuid import uuid4
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from app.extensions import db
-from app.models import MonitoringJob, Service
-from worker.tasks import perform_health_check
+from app.models import MonitoringJob, Service, TaskOutbox
+from worker.tasks import publish_outbox_events
 
 jobs_bp = Blueprint("jobs", __name__)
 
@@ -31,17 +31,36 @@ def create_job():
             "message": "Enabled, active service not found"
         }), 404
 
-    job = MonitoringJob(id=str(uuid4()), service_id=service.id, status="queued")
+    job_id = str(uuid4())
+
+    job = MonitoringJob(
+        id=job_id,
+        service_id=service.id,
+        status="queued"
+    )
+
+    outbox_event = TaskOutbox(
+        task_name="worker.perform_health_check",
+        task_id=job_id,
+        payload={
+            "args": [job_id]
+        },
+        status="pending"
+    )
+
     db.session.add(job)
+    db.session.add(outbox_event)
     db.session.commit()
+
     try:
-        # The Celery task ID matches the UUID persisted in PostgreSQL.
-        perform_health_check.apply_async(args=[job.id], task_id=job.id)
+        publish_outbox_events.delay()
     except Exception:
-        job.status = "failed"
-        job.error_message = "Could not enqueue task; verify Redis connectivity"
-        db.session.commit()
-        return jsonify(job.to_dict()), 503
+        current_app.logger.warning(
+            "Could not wake outbox publisher. "
+            "The pending event will be retried by Celery Beat.",
+            exc_info=True
+        )
+
     return jsonify(job.to_dict()), 202
 
 

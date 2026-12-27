@@ -40,9 +40,13 @@ class Config:
         "task_always_eager": os.getenv("CELERY_TASK_ALWAYS_EAGER", "false").lower() == "true",
         "task_eager_propagates": True,
         "beat_schedule": {
-    "schedule-due-health-checks": {
-        "task": "worker.schedule_due_health_checks",
-        "schedule": 60.0,
-    },
-},
+            "schedule-due-health-checks": {
+                "task": "worker.schedule_due_health_checks",
+                "schedule": 60.0,
+            },
+            "publish-pending-outbox-events": {
+                "task": "worker.publish_outbox_events",
+                "schedule": 10.0,
+            },
+        },
     }

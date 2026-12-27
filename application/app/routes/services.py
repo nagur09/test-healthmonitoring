@@ -138,17 +138,17 @@ def update_service(service_id):
     if has_enabled:
         service.enabled = enabled
 
-        if enabled:
-            # Schedule the first check after enabling.
-            service.next_check_at = utcnow()
-
     if has_interval:
         service.check_interval_minutes = interval
 
-        if service.enabled:
-            service.next_check_at = (
-                utcnow() + timedelta(minutes=interval)
-            )
+    if not service.enabled:
+        service.next_check_at = None
+    elif has_enabled and enabled:
+        service.next_check_at = utcnow()
+    elif has_interval:
+        service.next_check_at = (
+            utcnow() + timedelta(minutes=interval)
+        )
 
     db.session.commit()
 
